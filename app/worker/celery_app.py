@@ -1,0 +1,1 @@
+# Celery application initialization placeholder

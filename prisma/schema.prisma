@@ -1,0 +1,304 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider             = "prisma-client-py"
+  recursive_type_depth = 5
+  enable_experimental_decimal = true
+}
+
+model DataSource {
+  id                    String        @id
+  organization_id       String
+  name                  String
+  domain                String
+  expected_cadence_days Int
+  precedence_rank       Int           @default(1)
+  status                String        @default("CONNECTED")
+  version               Int           @default(1)
+  created_by            String?
+  updated_by            String?
+  deleted_by            String?
+  deleted_at            DateTime?
+  created_at            DateTime      @default(now())
+  updated_at            DateTime      @default(now()) @updatedAt
+  sync_batches          SyncBatch[]
+
+  @@map("data_sources")
+  @@index([organization_id])
+}
+
+model SyncBatch {
+  id                    String            @id
+  organization_id       String
+  data_source_id        String
+  data_source           DataSource        @relation(fields: [data_source_id], references: [id])
+  status                String            @default("PROCESSING")
+  source_record_count   Int               @default(0)
+  accepted_record_count Int               @default(0)
+  rejected_record_count Int               @default(0)
+  source_control_amount Decimal?          @db.Decimal(20, 4)
+  reconciled_amount     Decimal?          @db.Decimal(20, 4)
+  difference_amount     Decimal           @default(0.0) @db.Decimal(20, 4)
+  started_at            DateTime          @default(now())
+  completed_at          DateTime?
+  transaction_lines     TransactionLine[]
+
+  @@map("sync_batches")
+}
+
+model Supplier {
+  id                     String                    @id
+  organization_id        String
+  canonical_name         String
+  created_by             String?
+  updated_by             String?
+  deleted_by             String?
+  deleted_at             DateTime?
+  created_at             DateTime                  @default(now())
+  updated_at             DateTime                  @default(now()) @updatedAt
+  supplier_aliases       SupplierAlias[]
+  transaction_lines      TransactionLine[]
+  merge_suggestions_1    SupplierMergeSuggestion[] @relation("MergeSupplier1")
+  merge_suggestions_2    SupplierMergeSuggestion[] @relation("MergeSupplier2")
+
+  @@map("suppliers")
+  @@index([organization_id])
+}
+
+model SupplierAlias {
+  id                 String   @id
+  organization_id    String
+  raw_alias_name     String
+  master_supplier_id String
+  master_supplier    Supplier @relation(fields: [master_supplier_id], references: [id])
+
+  @@map("supplier_aliases")
+}
+
+model Category {
+  id                       String                   @id
+  organization_id          String
+  code                     String
+  name                     String
+  parent_id                String?
+  parent                   Category?                @relation("CategoryParent", fields: [parent_id], references: [id])
+  children                 Category[]               @relation("CategoryParent")
+  display_order            Int                      @default(0)
+  created_by               String?
+  updated_by               String?
+  created_at               DateTime                 @default(now())
+  updated_at               DateTime                 @default(now()) @updatedAt
+  addressability           CategoryAddressability?
+  transaction_lines        TransactionLine[]
+  classification_rules     ClassificationRule[]
+  classification_decisions ClassificationDecision[]
+  budget_lines             BudgetLine[]
+
+  @@map("categories")
+  @@index([organization_id])
+}
+
+model CategoryAddressability {
+  category_id     String   @id
+  category        Category @relation(fields: [category_id], references: [id])
+  organization_id String
+  status          String   @default("UNREVIEWED")
+  version         Int      @default(1)
+  updated_at      DateTime @default(now()) @updatedAt
+  updated_by      String
+
+  @@map("category_addressability")
+}
+
+model TransactionLine {
+  id                     String                   @id
+  organization_id        String
+  sync_batch_id          String
+  sync_batch             SyncBatch                @relation(fields: [sync_batch_id], references: [id])
+  source_system_id       String
+  source_record_id       String?
+  source_grain           String
+  posting_date           DateTime
+  invoice_date           DateTime?
+  payment_date           DateTime?
+  raw_supplier_name      String
+  normalized_supplier_id String?
+  normalized_supplier    Supplier?                @relation(fields: [normalized_supplier_id], references: [id])
+  legal_entity           String?
+  business_unit          String?
+  cost_center            String?
+  platform_category_id   String?
+  platform_category      Category?                @relation(fields: [platform_category_id], references: [id])
+  state                  String                   @default("UNCLASSIFIED")
+  native_amount          Decimal                  @db.Decimal(20, 4)
+  native_currency        String
+  reporting_amount       Decimal                  @db.Decimal(20, 4)
+  reporting_currency     String
+  fx_rate_value          Decimal                  @default(1.0) @db.Decimal(12, 6)
+  fx_rate_provider       String?
+  fx_rate_date           DateTime?
+  is_fx_fallback         Boolean                  @default(false)
+  invoice_number         String?
+  purchase_order_number  String?
+  description            String?
+  validation_status      String                   @default("VALID")
+  reconciliation_status  String                   @default("UNRESOLVED")
+  decisions              ClassificationDecision[]
+  duplicate_alerts_1     DuplicatePaymentAlert[]  @relation("DuplicateTransaction1")
+  duplicate_alerts_2     DuplicatePaymentAlert[]  @relation("DuplicateTransaction2")
+
+  @@map("transaction_lines")
+  @@index([organization_id])
+  @@index([posting_date])
+}
+
+model ClassificationRule {
+  id                 String   @id
+  organization_id    String
+  name               String
+  rule_version       Int      @default(1)
+  criteria_json      String
+  target_category_id String
+  target_category    Category @relation(fields: [target_category_id], references: [id])
+  priority_rank      Int      @default(100)
+  status             String   @default("DRAFT")
+  version            Int      @default(1)
+  created_by         String
+  updated_by         String?
+  created_at         DateTime @default(now())
+  updated_at         DateTime @default(now()) @updatedAt
+
+  @@map("classification_rules")
+  @@index([organization_id])
+}
+
+model ClassificationDecision {
+  id                       String               @id
+  organization_id          String
+  transaction_id           String
+  transaction              TransactionLine      @relation(fields: [transaction_id], references: [id])
+  category_id              String
+  category                 Category             @relation(fields: [category_id], references: [id])
+  origin                   String
+  confidence_score         Decimal?             @db.Decimal(5, 4)
+  model_or_rule_version_id String?
+  is_active                Boolean              @default(true)
+  created_at               DateTime             @default(now())
+  created_by               String?
+  human_decision_events    HumanDecisionEvent[]
+
+  @@map("classification_decisions")
+  @@index([organization_id])
+}
+
+model HumanDecisionEvent {
+  id              String                 @id
+  organization_id String
+  decision_id     String
+  decision        ClassificationDecision @relation(fields: [decision_id], references: [id])
+  event_type      String
+  reason          String?
+  note            String?
+  actor_id        String
+  timestamp       DateTime               @default(now())
+
+  @@map("human_decision_events")
+}
+
+model BudgetLine {
+  id              String   @id
+  organization_id String
+  category_id     String
+  category        Category @relation(fields: [category_id], references: [id])
+  business_unit   String
+  amount          Decimal  @db.Decimal(20, 4)
+  budget_month    DateTime
+  version         Int      @default(1)
+  created_by      String?
+  updated_by      String?
+  created_at      DateTime @default(now())
+  updated_at      DateTime @default(now()) @updatedAt
+
+  @@map("budget_lines")
+}
+
+model SupplierMergeSuggestion {
+  id               String   @id
+  organization_id  String
+  supplier_id_1    String
+  supplier_1       Supplier @relation("MergeSupplier1", fields: [supplier_id_1], references: [id])
+  supplier_id_2    String
+  supplier_2       Supplier @relation("MergeSupplier2", fields: [supplier_id_2], references: [id])
+  similarity_score Decimal  @db.Decimal(5, 4)
+  status           String   @default("PENDING")
+  reason           String?
+  updated_at       DateTime @default(now())
+  updated_by       String?
+
+  @@map("supplier_merge_suggestions")
+  @@index([organization_id])
+}
+
+model DuplicatePaymentAlert {
+  id               String          @id
+  organization_id  String
+  transaction_id_1 String
+  transaction_1    TransactionLine @relation("DuplicateTransaction1", fields: [transaction_id_1], references: [id])
+  transaction_id_2 String
+  transaction_2    TransactionLine @relation("DuplicateTransaction2", fields: [transaction_id_2], references: [id])
+  status           String          @default("PENDING")
+  reason           String?
+  updated_at       DateTime        @default(now())
+  updated_by       String?
+
+  @@map("duplicate_payment_alerts")
+  @@index([organization_id])
+}
+
+model SpendSignal {
+  id                     String   @id
+  organization_id        String
+  signal_type            String
+  affected_amount        Decimal  @db.Decimal(20, 4)
+  signal_month           DateTime
+  criteria_evidence_json String
+  status                 String   @default("PENDING")
+  dismissal_reason       String?
+  created_at             DateTime @default(now())
+  updated_by             String?
+
+  @@map("spend_signals")
+  @@index([organization_id])
+}
+
+model ExchangeRate {
+  id            String   @id
+  from_currency String
+  to_currency   String
+  rate_date     DateTime
+  rate_value    Decimal  @db.Decimal(12, 6)
+  provider      String   @default("OpenExchangeRates")
+  created_at    DateTime @default(now())
+
+  @@map("exchange_rates")
+}
+
+model ProductEvent {
+  id                 String   @id
+  organization_id    String
+  event_name         String
+  actor_id           String?
+  actor_role         String?
+  target_object_type String
+  target_object_id   String
+  previous_value_json String?
+  new_value_json     String?
+  reason             String?
+  timestamp          DateTime @default(now())
+
+  @@map("product_events")
+  @@index([organization_id])
+}
