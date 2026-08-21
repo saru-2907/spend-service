@@ -1,5 +1,5 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.models.spend import Transaction
+from app.models import Transaction
 from app.repositories.base_repository import BaseRepository
 
 class TransactionRepository(BaseRepository[Transaction]):

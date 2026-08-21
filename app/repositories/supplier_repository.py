@@ -1,5 +1,5 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.models.spend import Supplier
+from app.models import Supplier
 from app.repositories.base_repository import BaseRepository
 
 class SupplierRepository(BaseRepository[Supplier]):

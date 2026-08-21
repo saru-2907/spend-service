@@ -1,5 +1,5 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.models.spend import ExchangeRate
+from app.models import ExchangeRate
 from app.repositories.base_repository import BaseRepository
 
 class ExchangeRateRepository(BaseRepository[ExchangeRate]):

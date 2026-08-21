@@ -16,8 +16,15 @@ spend-service/
 │   ├── main.py             # FastAPI App entrypoint (registers routers & startup tasks)
 │   │
 │   ├── models/             # 1. Database Schema definition (SQLAlchemy ORM)
+│   │   ├── __init__.py     # Package entrypoint that exposes all models
 │   │   ├── base.py         # Base class for all ORM models
-│   │   └── spend.py        # All DB tables defined as Python classes
+│   │   ├── datasource.py   # DataSource and IngestionBatch models
+│   │   ├── supplier.py     # Supplier and alias models
+│   │   ├── category.py     # Category model
+│   │   ├── transaction.py  # Transaction and duplicate alert models
+│   │   ├── classification.py # Classification rules and decisions
+│   │   ├── budget.py       # Budget models
+│   │   └── ...             # Other modular domain models
 │   │
 │   ├── schemas/            # 2. Request validation & Response serialization (Pydantic)
 │   │   └── *.py            # DTO schemas for transactions, suppliers, categories, etc.
@@ -73,7 +80,7 @@ graph TD
 
 When implementing a new module (e.g., `Category`, `Supplier`, `Transaction`), develop the layers in this bottom-up sequence:
 
-1. **Database Model:** Define your database table and relations in [`app/models/spend.py`](file:///c:/Sarumathi/Projects/Source360/spend-service/app/models/spend.py).
+1. **Database Model:** Define your database table and relations in a new model file under [`app/models/`](file:///c:/Users/arun/Arunachalam/source360/spend-service/app/models/) and export it in `app/models/__init__.py`.
 2. **Repository:** Create a repository in [`app/repositories/`](file:///c:/Sarumathi/Projects/Source360/spend-service/app/repositories/) that extends `BaseRepository` for async database access.
 3. **Schemas:** Define the request inputs and response structures in [`app/schemas/`](file:///c:/Sarumathi/Projects/Source360/spend-service/app/schemas/).
 4. **Service Contract:** Declare interface methods in [`app/services/`](file:///c:/Sarumathi/Projects/Source360/spend-service/app/services/).
@@ -104,13 +111,14 @@ pip install -r requirements.txt
 
 ### 3. Initialize & Seed Database
 Ensure you have configured your environment variables in `.env`.
-```bash
-# Optional: Clear out old tables
-python clear_db.py
 
-# Seed database with Book_4.xlsx mock data
-python seed_spend_analytics.py
-```
+* **Automatic DB & Table Setup:** The service automatically checks for, creates, and initializes the database (`spend_analytics_db`) and all 18 tables on application startup. You don't need to run database creation commands manually.
+* **Seed Database:** Run the seed script to load mock data from `Book_4.xlsx`:
+  ```bash
+  # Seed database with Book_4.xlsx mock data
+  python seed_spend_analytics.py
+  ```
+  *(Note: You can run `python clear_db.py` beforehand if you need to wipe table records.)*
 
 ### 4. Run the Dev Server
 ```bash

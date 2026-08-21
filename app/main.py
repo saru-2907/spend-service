@@ -4,8 +4,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.routers import analytics_router, classification_router
 
+from app.database import init_db
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Automatically initialize the database and tables on startup
+    await init_db()
     yield
 
 app = FastAPI(

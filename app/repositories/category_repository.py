@@ -1,5 +1,5 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.models.spend import Category
+from app.models import Category
 from app.repositories.base_repository import BaseRepository
 
 class CategoryRepository(BaseRepository[Category]):

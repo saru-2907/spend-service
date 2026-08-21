@@ -6,9 +6,10 @@ async def main():
     async with AsyncSessionLocal() as session:
         tables = [
             "classification_decisions", "human_decision_events", "duplicate_payment_alerts", 
-            "supplier_merge_suggestions", "budget_lines", "transaction_lines", "sync_batches", 
-            "category_addressability", "categories", "supplier_aliases", "suppliers", 
-            "data_sources", "exchange_rates", "product_events", "spend_signals"
+            "supplier_merge_suggestions", "budget_lines", "transactions", "ingestion_batches", 
+            "categories", "supplier_aliases", "suppliers", 
+            "data_sources", "exchange_rates", "audit_events", "spend_signals",
+            "decision_items", "saved_reports", "sourcing_opportunities"
         ]
         print("Database record counts:")
         for t in tables:

@@ -1,5 +1,5 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.models.spend import IngestionBatch
+from app.models import IngestionBatch
 from app.repositories.base_repository import BaseRepository
 
 class IngestionBatchRepository(BaseRepository[IngestionBatch]):
