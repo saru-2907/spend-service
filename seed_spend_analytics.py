@@ -172,8 +172,8 @@ async def main():
             "source_control_amount": None,
             "accepted_amount": accepted_amount,
             "reconciliation_variance": 0.0,
-            "started_at": min(posting_dates) if posting_dates else datetime.utcnow(),
-            "completed_at": max(posting_dates) if posting_dates else datetime.utcnow(),
+            "started_at": min(posting_dates) if posting_dates else datetime.now(timezone.utc),
+            "completed_at": max(posting_dates) if posting_dates else datetime.now(timezone.utc),
         }
 
     # ---------------------------------------------------------------
@@ -409,7 +409,7 @@ async def main():
                 comparison_value=8275.0,
                 deduplication_key=f"SPIKE|CATEGORY|{cat_list[0]['id']}|2026-08-01",
                 policy_snapshot='{"threshold": 30.0}',
-                triggered_at=datetime.utcnow()
+                triggered_at=datetime.now(timezone.utc)
             ))
         session.add_all(spend_signals)
 
@@ -429,7 +429,7 @@ async def main():
                 new_value='{"name": "Cloud Spend Rule"}',
                 reason="Automated classification setup",
                 correlation_id=str(uuid.uuid4()),
-                timestamp=datetime.utcnow()
+                timestamp=datetime.now(timezone.utc)
             )
         ]
         session.add_all(audit_events)
