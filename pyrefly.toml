@@ -1,0 +1,9 @@
+project-includes = [
+    "**/*.py*",
+    "**/*.ipynb",
+]
+python-interpreter-path = "venv/Scripts/python.exe"
+
+[errors]
+bad-specialization = "ignore"
+

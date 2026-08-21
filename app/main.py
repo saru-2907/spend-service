@@ -2,16 +2,11 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
-from app.database import db
 from app.routers import analytics_router, classification_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Connect to database
-    await db.connect()
     yield
-    # Disconnect from database
-    await db.disconnect()
 
 app = FastAPI(
     title="Spend Analysis Service",
