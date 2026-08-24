@@ -2,7 +2,14 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
-from app.routers import analytics_router, classification_router
+from app.routers import (
+    analytics_router,
+    classification_router,
+    sourcing_router,
+    spend_signal_router,
+    supplier_merge_router,
+    configuration_router,
+)
 
 from app.database import init_db
 
@@ -52,3 +59,7 @@ def health_check():
 
 app.include_router(analytics_router)
 app.include_router(classification_router)
+app.include_router(sourcing_router)
+app.include_router(spend_signal_router)
+app.include_router(supplier_merge_router)
+app.include_router(configuration_router)
