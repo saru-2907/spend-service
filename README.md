@@ -128,6 +128,48 @@ python -m uvicorn app.main:app --reload --port 8000
 
 ---
 
+## 🗄️ Database Migrations (Alembic)
+
+We use **Alembic** to manage database schema evolution. Alembic handles migrations synchronously (using a synchronous connection wrapper over the same database URL configured in `.env`).
+
+### 1. Apply Pending Migrations
+To bring your database schema up-to-date with all existing migrations, run:
+```bash
+alembic upgrade head
+```
+
+> [!NOTE]
+> If the database was initialized automatically via application startup (`Base.metadata.create_all`), you should stamp the database at the current revision so Alembic knows the tables already exist and doesn't try to recreate them:
+> ```bash
+> alembic stamp head
+> ```
+
+### 2. Create a New Migration
+When you modify database models in the [`app/models/`](file:///c:/Users/arun/Arunachalam/source360/spend-service/app/models/) directory:
+
+1. **Autogenerate a new revision:**
+   ```bash
+   alembic revision --autogenerate -m "describe your changes"
+   ```
+2. **Review the migration:**
+   Check the newly created Python file under [`alembic/versions/`](file:///c:/Users/arun/Arunachalam/source360/spend-service/alembic/versions/). Ensure it correctly captures your model changes.
+3. **Apply the migration:**
+   ```bash
+   alembic upgrade head
+   ```
+
+### 3. Downgrade a Migration
+To rollback the latest migration:
+```bash
+alembic downgrade -1
+```
+Or to downgrade to a specific revision ID:
+```bash
+alembic downgrade <revision_id>
+```
+
+---
+
 ## 🔍 Code Linting & Static Type Checking
 
 We use **Pyrefly** (developed by Meta) to ensure strict type compliance. Run checks before making a commit:

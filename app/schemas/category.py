@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional
+from typing import Optional, List
 from app.schemas.base import BaseSchema
 
 class CategoryBase(BaseSchema):
@@ -33,3 +33,27 @@ class CategoryResponse(CategoryBase):
     updated_by: Optional[str] = None
     created_at: datetime
     updated_at: datetime
+
+class CategoryTreeNode(BaseSchema):
+    id: str
+    code: str
+    name: str
+    level: int
+    status: str
+    addressability_status: str
+    display_order: int
+    children: List["CategoryTreeNode"] = []
+
+
+CategoryTreeNode.model_rebuild()
+
+
+class CategoryImpactPreview(BaseSchema):
+    category_id: str
+    transaction_count: int
+    decision_count: int
+    active_rule_count: int
+    active_rule_names: List[str]
+    child_count: int
+    child_ids: List[str]
+    future_only: bool = True

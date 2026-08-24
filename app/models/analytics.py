@@ -1,6 +1,9 @@
-from sqlalchemy import Column, String, Numeric, DateTime, ForeignKey, func
+from sqlalchemy import Column, DateTime, ForeignKey, Numeric, String
 from sqlalchemy.orm import relationship
+from sqlalchemy.sql.functions import now
+
 from app.models.base import Base
+
 
 class SpendSignal(Base):
     __tablename__ = "spend_signals"
@@ -29,9 +32,11 @@ class SpendSignal(Base):
     resolution_reason = Column(String, nullable=True)
     resolution_notes = Column(String, nullable=True)
     converted_opportunity_id = Column(String, nullable=True)
-    triggered_at = Column(DateTime, default=func.now(), nullable=False)
+    triggered_at = Column(DateTime, default=now(), nullable=False)
 
-    sourcing_opportunities = relationship("SourcingOpportunity", back_populates="originating_signal")
+    sourcing_opportunities = relationship(
+        "SourcingOpportunity", back_populates="originating_signal"
+    )
 
 
 class SourcingOpportunity(Base):
@@ -41,7 +46,9 @@ class SourcingOpportunity(Base):
     workspace_id = Column(String, nullable=False, index=True)
     title = Column(String, nullable=False)
     category_id = Column(String, ForeignKey("categories.id"), nullable=True)
-    originating_signal_id = Column(String, ForeignKey("spend_signals.id"), nullable=True)
+    originating_signal_id = Column(
+        String, ForeignKey("spend_signals.id"), nullable=True
+    )
     status = Column(String, nullable=False)
     owner = Column(String, nullable=True)
     original_snapshot = Column(String, nullable=True)  # JSON payload
@@ -49,4 +56,6 @@ class SourcingOpportunity(Base):
     notes = Column(String, nullable=True)
 
     category = relationship("Category", back_populates="sourcing_opportunities")
-    originating_signal = relationship("SpendSignal", back_populates="sourcing_opportunities")
+    originating_signal = relationship(
+        "SpendSignal", back_populates="sourcing_opportunities"
+    )

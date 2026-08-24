@@ -1,6 +1,9 @@
-from sqlalchemy import Column, String, Integer, Numeric, DateTime, ForeignKey, func
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, Numeric, String
 from sqlalchemy.orm import relationship
+from sqlalchemy.sql.functions import now
+
 from app.models.base import Base
+
 
 class DataSource(Base):
     __tablename__ = "data_sources"
@@ -21,10 +24,11 @@ class DataSource(Base):
     updated_by = Column(String, nullable=True)
     deleted_by = Column(String, nullable=True)
     deleted_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=func.now(), nullable=False)
-    updated_at = Column(DateTime, default=func.now(), onupdate=func.now(), nullable=False)
-
-    ingestion_batches = relationship("IngestionBatch", back_populates="data_source", cascade="all, delete-orphan")
+    created_at = Column(DateTime, default=now(), nullable=False)
+    updated_at = Column(DateTime, default=now(), onupdate=now(), nullable=False)
+    ingestion_batches = relationship(
+        "IngestionBatch", back_populates="data_source", cascade="all, delete-orphan"
+    )
     supplier_aliases = relationship("SupplierAlias", back_populates="source")
     transactions = relationship("Transaction", back_populates="source")
 
@@ -42,8 +46,9 @@ class IngestionBatch(Base):
     source_control_amount = Column(Numeric(20, 4), nullable=True)
     accepted_amount = Column(Numeric(20, 4), nullable=True)
     reconciliation_variance = Column(Numeric(20, 4), default=0.0, nullable=False)
-    started_at = Column(DateTime, default=func.now(), nullable=False)
+    started_at = Column(DateTime, default=now(), nullable=False)
     completed_at = Column(DateTime, nullable=True)
-
     data_source = relationship("DataSource", back_populates="ingestion_batches")
-    transactions = relationship("Transaction", back_populates="ingestion_batch", cascade="all, delete-orphan")
+    transactions = relationship(
+        "Transaction", back_populates="ingestion_batch", cascade="all, delete-orphan"
+    )

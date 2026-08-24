@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
-from app.routers import analytics_router, classification_router
+from app.routers import analytics_router, classification_router, taxonomy_router
 
 from app.database import init_db
 
@@ -50,5 +50,8 @@ async def extract_tenant_context_middleware(request: Request, call_next):
 def health_check():
     return {"status": "healthy", "service": "spend-analysis-python"}
 
-app.include_router(analytics_router)
-app.include_router(classification_router)
+API_V1_PREFIX = "/api/v1"
+
+app.include_router(analytics_router, prefix=API_V1_PREFIX)
+app.include_router(classification_router, prefix=API_V1_PREFIX)
+app.include_router(taxonomy_router, prefix=API_V1_PREFIX)

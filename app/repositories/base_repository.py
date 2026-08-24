@@ -1,14 +1,17 @@
-from typing import Generic, TypeVar, List, Optional, Type
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from typing import Generic, Optional, TypeVar
 
-T = TypeVar('T')
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+T = TypeVar("T")
+
 
 class BaseRepository(Generic[T]):
     """
     Base repository providing generic CRUD operations for SQLAlchemy models.
     """
-    def __init__(self, model: Type[T], session: AsyncSession):
+
+    def __init__(self, model: type[T], session: AsyncSession):
         self.model = model
         self.session = session
 
@@ -23,10 +26,8 @@ class BaseRepository(Generic[T]):
         return await self.session.get(self.model, id)
 
     async def find_all(
-        self, 
-        skip: Optional[int] = None, 
-        take: Optional[int] = None
-    ) -> List[T]:
+        self, skip: Optional[int] = None, take: Optional[int] = None
+    ) -> list[T]:
         stmt = select(self.model)
         if skip is not None:
             stmt = stmt.offset(skip)
@@ -36,7 +37,7 @@ class BaseRepository(Generic[T]):
         return list(result.scalars().all())
 
     async def count(self) -> int:
-        stmt = select(func.count()).select_from(self.model)
+        stmt = select(func.count()).select_from(self.model)  # pylint: disable=not-callable
         result = await self.session.execute(stmt)
         return result.scalar() or 0
 

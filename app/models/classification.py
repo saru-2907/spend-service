@@ -1,6 +1,9 @@
-from sqlalchemy import Column, String, Integer, Numeric, DateTime, ForeignKey, func
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, Numeric, String
 from sqlalchemy.orm import relationship
+from sqlalchemy.sql.functions import now
+
 from app.models.base import Base
+
 
 class ClassificationRule(Base):
     __tablename__ = "classification_rules"
@@ -16,8 +19,8 @@ class ClassificationRule(Base):
     effective_from = Column(DateTime, nullable=True)
     created_by = Column(String, nullable=False)
     updated_by = Column(String, nullable=True)
-    created_at = Column(DateTime, default=func.now(), nullable=False)
-    updated_at = Column(DateTime, default=func.now(), onupdate=func.now(), nullable=False)
+    created_at = Column(DateTime, default=now(), nullable=False)
+    updated_at = Column(DateTime, default=now(), onupdate=now(), nullable=False)
 
     target_category = relationship("Category", back_populates="classification_rules")
 
@@ -40,9 +43,19 @@ class ClassificationDecision(Base):
     correlation_id = Column(String, nullable=True)
 
     transaction = relationship("Transaction", back_populates="decisions")
-    suggested_category = relationship("Category", back_populates="suggested_decisions", foreign_keys=[suggested_category_id])
-    final_category = relationship("Category", back_populates="final_decisions", foreign_keys=[final_category_id])
-    human_decision_events = relationship("HumanDecisionEvent", back_populates="decision", cascade="all, delete-orphan")
+    suggested_category = relationship(
+        "Category",
+        back_populates="suggested_decisions",
+        foreign_keys=[suggested_category_id],
+    )
+    final_category = relationship(
+        "Category", back_populates="final_decisions", foreign_keys=[final_category_id]
+    )
+    human_decision_events = relationship(
+        "HumanDecisionEvent", back_populates="decision", cascade="all, delete-orphan"
+    )
+    created_at = Column(DateTime, default=now(), nullable=False)
+    updated_at = Column(DateTime, default=now(), onupdate=now(), nullable=False)
 
 
 class HumanDecisionEvent(Base):
@@ -50,11 +63,14 @@ class HumanDecisionEvent(Base):
 
     id = Column(String, primary_key=True)
     workspace_id = Column(String, nullable=False)
-    decision_id = Column(String, ForeignKey("classification_decisions.id"), nullable=False)
+    decision_id = Column(
+        String, ForeignKey("classification_decisions.id"), nullable=False
+    )
     event_type = Column(String, nullable=False)
     reason = Column(String, nullable=True)
     note = Column(String, nullable=True)
     actor_id = Column(String, nullable=False)
-    timestamp = Column(DateTime, default=func.now(), nullable=False)
-
-    decision = relationship("ClassificationDecision", back_populates="human_decision_events")
+    timestamp = Column(DateTime, default=now(), nullable=False)
+    decision = relationship(
+        "ClassificationDecision", back_populates="human_decision_events"
+    )

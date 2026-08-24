@@ -4,7 +4,7 @@ from app.repositories.ingestion_batch_repository import IngestionBatchRepository
 from app.repositories.supplier_repository import SupplierRepository
 from app.repositories.category_repository import CategoryRepository
 from app.repositories.transaction_repository import TransactionRepository
-from app.repositories.classification_repository import ClassificationDecisionRepository
+from app.repositories.classification_repository import (ClassificationDecisionRepository, ClassificationRuleRepository,)
 from app.repositories.exchange_rate_repository import ExchangeRateRepository
 
 __all__ = [
@@ -15,5 +15,6 @@ __all__ = [
     "CategoryRepository",
     "TransactionRepository",
     "ClassificationDecisionRepository",
+    "ClassificationRuleRepository",
     "ExchangeRateRepository",
 ]

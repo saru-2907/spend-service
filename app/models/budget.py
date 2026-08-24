@@ -1,6 +1,9 @@
-from sqlalchemy import Column, String, Integer, Numeric, DateTime, ForeignKey, func
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, Numeric, String
 from sqlalchemy.orm import relationship
+from sqlalchemy.sql.functions import now
+
 from app.models.base import Base
+
 
 class BudgetLine(Base):
     __tablename__ = "budget_lines"
@@ -14,7 +17,7 @@ class BudgetLine(Base):
     version = Column(Integer, default=1, nullable=False)
     created_by = Column(String, nullable=True)
     updated_by = Column(String, nullable=True)
-    created_at = Column(DateTime, default=func.now(), nullable=False)
-    updated_at = Column(DateTime, default=func.now(), onupdate=func.now(), nullable=False)
+    created_at = Column(DateTime, default=now(), nullable=False)
+    updated_at = Column(DateTime, default=now(), onupdate=now(), nullable=False)
 
     category = relationship("Category", back_populates="budget_lines")
