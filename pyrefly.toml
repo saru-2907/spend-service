@@ -2,8 +2,10 @@ project-includes = [
     "**/*.py*",
     "**/*.ipynb",
 ]
-python-interpreter-path = "venv/Scripts/python.exe"
+
+# The interpreter is auto-detected from the project's virtualenv, so the same
+# config works on Windows (venv/Scripts/python.exe) and macOS/Linux
+# (venv/bin/python). Do not hardcode a platform-specific path here.
 
 [errors]
 bad-specialization = "ignore"
-

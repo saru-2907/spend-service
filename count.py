@@ -1,21 +1,22 @@
 import asyncio
+
 from sqlalchemy import text
+
 from app.database import AsyncSessionLocal
+from app.models import Base
+
 
 async def main():
+    # Derived from the ORM metadata so newly added models are always included
+    # and the list cannot drift out of sync with app/models/.
+    tables = sorted(Base.metadata.tables.keys())
+
     async with AsyncSessionLocal() as session:
-        tables = [
-            "classification_decisions", "human_decision_events", "duplicate_payment_alerts", 
-            "supplier_merge_suggestions", "budget_lines", "transactions", "ingestion_batches", 
-            "categories", "supplier_aliases", "suppliers", 
-            "data_sources", "exchange_rates", "audit_events", "spend_signals",
-            "decision_items", "saved_reports", "sourcing_opportunities"
-        ]
-        print("Database record counts:")
+        print(f"Database record counts ({len(tables)} tables):")
         for t in tables:
             res = await session.execute(text(f"SELECT count(*) FROM {t}"))
-            count = res.scalar()
-            print(f" - {t}: {count}")
+            print(f" - {t}: {res.scalar()}")
+
 
 if __name__ == "__main__":
     asyncio.run(main())
