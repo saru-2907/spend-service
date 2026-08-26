@@ -12,7 +12,7 @@ defined in the spend_analytics_db schema:
 """
 
 import asyncio
-import sys
+import sys  
 import uuid
 from datetime import datetime, timezone
 from collections import defaultdict
@@ -206,7 +206,11 @@ async def main():
             "classification_origin": (r["Classification Origin"] or "").upper().replace("-", "_"),
             "classification_confidence": None,
             "classification_status": "CLASSIFIED",
-            "data_quality_status": "CLEAN",
+            # DASH-002: every row is stored (nothing is excluded at
+            # ingestion time); "CLEAN" vs "REJECTED" marks whether it
+            # counts as canonical for governed dashboard calculations -
+            # that filtering happens at query time, not here.
+            "data_quality_status": "CLEAN" if r["Validation Status"] == "Valid" else "REJECTED",
         })
 
         classification_decisions_data.append({
