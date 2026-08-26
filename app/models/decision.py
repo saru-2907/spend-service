@@ -1,4 +1,6 @@
 from sqlalchemy import Column, String, Integer, DateTime
+from sqlalchemy.sql.functions import now
+
 from app.models.base import Base
 
 class DecisionItem(Base):
@@ -17,3 +19,6 @@ class DecisionItem(Base):
     resolved_by = Column(String, nullable=True)
     resolution = Column(String, nullable=True)
     resolution_reason = Column(String, nullable=True)
+    version = Column(Integer, default=1, nullable=False)
+    created_at = Column(DateTime, default=now(), nullable=False)
+    updated_at = Column(DateTime, default=now(), onupdate=now(), nullable=False)

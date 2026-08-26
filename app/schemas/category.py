@@ -14,7 +14,7 @@ class CategoryBase(BaseSchema):
     display_order: int = 0
 
 class CategoryCreate(CategoryBase):
-    id: str
+    pass
 
 class CategoryUpdate(BaseSchema):
     code: Optional[str] = None
@@ -34,6 +34,7 @@ class CategoryResponse(CategoryBase):
     created_at: datetime
     updated_at: datetime
 
+
 class CategoryTreeNode(BaseSchema):
     id: str
     code: str
@@ -42,11 +43,14 @@ class CategoryTreeNode(BaseSchema):
     status: str
     addressability_status: str
     display_order: int
+    transaction_count: int = 0
+    spend_amount: float = 0.0
+    rule_count: int = 0
+    child_count: int = 0
     children: List["CategoryTreeNode"] = []
 
 
 CategoryTreeNode.model_rebuild()
-
 
 class CategoryImpactPreview(BaseSchema):
     category_id: str
@@ -57,3 +61,10 @@ class CategoryImpactPreview(BaseSchema):
     child_count: int
     child_ids: List[str]
     future_only: bool = True
+
+
+class TaxonomySummary(BaseSchema):
+    total_categories: int
+    active_categories: int
+    classified_spend: float
+    active_rule_count: int

@@ -1,9 +1,9 @@
 from typing import List, Optional
-from datetime import datetime, timezone
 from typing import cast
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.taxonomy_service import TaxonomyService
+from app.core.ids import generate_id
 from app.repositories.category_repository import CategoryRepository
 from app.repositories.transaction_repository import TransactionRepository
 from app.repositories.classification_repository import (
@@ -16,6 +16,7 @@ from app.schemas.category import (
     CategoryResponse,
     CategoryTreeNode,
     CategoryImpactPreview,
+    TaxonomySummary
 )
 
 
@@ -66,28 +67,47 @@ class TaxonomyServiceImpl(TaxonomyService):
 
         return out
 
+   
     async def get_tree(self, workspace_id: str) -> List[CategoryTreeNode]:
         categories = await self.category_repo.find_all_by_workspace(workspace_id)
+        tx_agg = await self.transaction_repo.aggregate_by_category(workspace_id)
+        rule_counts = await self.rule_repo.count_active_by_category(workspace_id)
 
-        nodes: dict[str, CategoryTreeNode] = {
-            cast(str, c.id): CategoryTreeNode(
-                id=cast(str, c.id),
+        # child counts derived from the already-fetched category list —
+        # no extra query needed
+        child_count_by_parent: dict[str, int] = {}
+        for c in categories:
+            pid = c.parent_category_id
+            if pid is not None:
+                key = cast(str, pid)
+                child_count_by_parent[key] = child_count_by_parent.get(key, 0) + 1
+
+        nodes: dict[str, CategoryTreeNode] = {}
+        for c in categories:
+            cid = cast(str, c.id)
+            agg = tx_agg.get(cid, {"transaction_count": 0, "spend_amount": 0.0})
+            nodes[cid] = CategoryTreeNode(
+                id=cid,
                 code=cast(str, c.code),
                 name=cast(str, c.name),
                 level=cast(int, c.level),
                 status=cast(str, c.status),
                 addressability_status=cast(str, c.addressability_status),
                 display_order=cast(int, c.display_order),
+                transaction_count=agg["transaction_count"],
+                spend_amount=agg["spend_amount"],
+                rule_count=rule_counts.get(cid, 0),
+                child_count=child_count_by_parent.get(cid, 0),
                 children=[],
             )
-            for c in categories
-        }
+
         roots: List[CategoryTreeNode] = []
         for c in categories:
-            node = nodes[cast(str, c.id)]
-            parent_id = cast(Optional[str], c.parent_category_id)
-            if parent_id is not None and parent_id in nodes:
-                nodes[parent_id].children.append(node)
+            cid = cast(str, c.id)
+            node = nodes[cid]
+            pid = c.parent_category_id
+            if pid is not None and cast(str, pid) in nodes:
+                nodes[cast(str, pid)].children.append(node)
             else:
                 roots.append(node)
         return roots
@@ -109,6 +129,7 @@ class TaxonomyServiceImpl(TaxonomyService):
             level = parent.level + 1
 
         data = payload.model_dump()
+        data["id"] = generate_id()
         data["level"] = level
         data["status"] = "ACTIVE"
         data["addressability_status"] = (
@@ -158,7 +179,6 @@ class TaxonomyServiceImpl(TaxonomyService):
                 update_data["level"] = 0
 
         update_data["updated_by"] = actor_id
-        update_data["updated_at"] = datetime.now(timezone.utc)
 
         updated = await self.category_repo.update(category_id, update_data)
         return CategoryResponse.model_validate(updated)
@@ -184,7 +204,6 @@ class TaxonomyServiceImpl(TaxonomyService):
             {
                 "status": "INACTIVE",
                 "updated_by": actor_id,
-                "updated_at": datetime.now(timezone.utc),
             },
         )
         return CategoryResponse.model_validate(updated)
@@ -219,4 +238,18 @@ class TaxonomyServiceImpl(TaxonomyService):
             child_count=len(children),
             child_ids=[cast(str, c.id) for c in children],
             future_only=True,
+        )
+
+    async def get_summary(self, workspace_id: str) -> TaxonomySummary:
+        status_counts = await self.category_repo.count_by_status(workspace_id)
+        total_categories = sum(status_counts.values())
+        active_categories = status_counts.get("ACTIVE", 0)
+        classified_spend = await self.transaction_repo.total_classified_spend(workspace_id)
+        active_rule_count = await self.rule_repo.count_active_total(workspace_id)
+
+        return TaxonomySummary(
+            total_categories=total_categories,
+            active_categories=active_categories,
+            classified_spend=classified_spend,
+            active_rule_count=active_rule_count,
         )

@@ -6,6 +6,8 @@ from app.repositories.category_repository import CategoryRepository
 from app.repositories.transaction_repository import TransactionRepository
 from app.repositories.classification_repository import (ClassificationDecisionRepository, ClassificationRuleRepository,)
 from app.repositories.exchange_rate_repository import ExchangeRateRepository
+from app.repositories.decision_item_repository import DecisionItemRepository
+from app.repositories.audit_repository import AuditRepository
 
 __all__ = [
     "BaseRepository",
@@ -17,4 +19,6 @@ __all__ = [
     "ClassificationDecisionRepository",
     "ClassificationRuleRepository",
     "ExchangeRateRepository",
+    "DecisionItemRepository",
+    "AuditRepository",
 ]

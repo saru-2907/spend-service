@@ -4,7 +4,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Category
 from app.repositories.base_repository import BaseRepository
 
-
 class CategoryRepository(BaseRepository[Category]):
     def __init__(self, session: AsyncSession):
         super().__init__(Category, session)
@@ -45,3 +44,12 @@ class CategoryRepository(BaseRepository[Category]):
         )
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
+
+    async def count_by_status(self, workspace_id: str) -> dict[str, int]:
+        stmt = (
+            select(Category.status, func.count(Category.id))  # pylint: disable=not-callable
+            .where(Category.workspace_id == workspace_id)
+            .group_by(Category.status)
+        )
+        result = await self.session.execute(stmt)
+        return {status: count for status, count in result.all()}

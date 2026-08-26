@@ -6,6 +6,7 @@ from app.schemas.category import (
     CategoryResponse,
     CategoryTreeNode,
     CategoryImpactPreview,
+    TaxonomySummary
 )
 
 
@@ -44,4 +45,8 @@ class TaxonomyService(ABC):
     async def get_impact_preview(
         self, workspace_id: str, category_id: str
     ) -> CategoryImpactPreview:
+        pass
+
+    @abstractmethod
+    async def get_summary(self, workspace_id: str) -> TaxonomySummary:
         pass
