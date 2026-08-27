@@ -12,6 +12,7 @@ defined in the spend_analytics_db schema:
 """
 
 import asyncio
+import json
 import sys
 import uuid
 from datetime import datetime, timezone
@@ -223,6 +224,50 @@ async def main():
             "actor_user_id": None,
             "reason": None,
             "correlation_id": None,
+        })
+
+    # ---------------------------------------------------------------
+    # 5b. Flag a handful of transactions as pending classification review
+    #     (one per distinct supplier+category pattern, varying confidence)
+    #     so the Classification Review queue has data to work with.
+    # ---------------------------------------------------------------
+    review_confidences = [0.42, 0.58, 0.72, 0.35, 0.81]
+    seen_patterns = set()
+    review_candidate_indices = []
+    for i, tx in enumerate(transactions_data):
+        pattern = (tx["normalized_supplier_id"], tx["category_id"])
+        if pattern in seen_patterns:
+            continue
+        seen_patterns.add(pattern)
+        review_candidate_indices.append(i)
+        if len(review_candidate_indices) >= len(review_confidences):
+            break
+
+    review_decision_items_data = []
+    for n, i in enumerate(review_candidate_indices):
+        tx = transactions_data[i]
+        cd = classification_decisions_data[i]
+        confidence = review_confidences[n]
+        tx["classification_status"] = "REVIEW_REQUIRED"
+        tx["classification_confidence"] = confidence
+        cd["confidence"] = confidence
+        cd["model_version"] = "synthetic-classifier-v1"
+        review_decision_items_data.append({
+            "id": str(uuid.uuid4()),
+            "workspace_id": ORGANIZATION_ID,
+            "type": "CLASSIFICATION_REVIEW",
+            "status": "OPEN",
+            "priority": (n % 5) + 1,
+            "assigned_to": None,
+            "source_object_type": "Transaction",
+            "source_object_id": tx["id"],
+            "evidence": json.dumps({
+                "transactionId": tx["id"],
+                "proposedCategoryId": tx["category_id"],
+                "confidence": confidence,
+                "synthetic": True,
+                "modelVersion": "synthetic-classifier-v1",
+            }),
         })
 
     # ---------------------------------------------------------------
@@ -450,6 +495,7 @@ async def main():
                 evidence='{"score": 0.85}'
             )
         ]
+        decision_items.extend(DecisionItem(**d) for d in review_decision_items_data)
         session.add_all(decision_items)
 
         # -----------------------------------------------------------

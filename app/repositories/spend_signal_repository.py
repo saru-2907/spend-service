@@ -19,6 +19,24 @@ class SpendSignalRepository(BaseRepository[SpendSignal]):
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def find_related_to_scope(
+        self, workspace_id: str, scope_type: str, scope_id: str
+    ) -> List[SpendSignal]:
+        stmt = (
+            select(SpendSignal)
+            .where(
+                SpendSignal.workspace_id == workspace_id,
+                SpendSignal.status.in_(["OPEN", "REVIEWED"]),
+                SpendSignal.scope_type == scope_type,
+                SpendSignal.scope_id == scope_id,
+            )
+            .order_by(SpendSignal.triggered_at.desc())
+            .limit(5)
+        )
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
+
+
     async def find_queue(
         self,
         workspace_id: str,
