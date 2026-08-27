@@ -6,6 +6,7 @@ from app.routers import (
     analytics_router,
     classification_router,
     dashboard_router,
+    spend_analysis_router,
     taxonomy_router,
 )
     
@@ -60,4 +61,5 @@ API_V1_PREFIX = "/api/v1"
 app.include_router(analytics_router, prefix=API_V1_PREFIX)
 app.include_router(classification_router, prefix=API_V1_PREFIX)
 app.include_router(dashboard_router, prefix=API_V1_PREFIX)
+app.include_router(spend_analysis_router, prefix=API_V1_PREFIX)
 app.include_router(taxonomy_router, prefix=API_V1_PREFIX)

@@ -14,3 +14,10 @@ class DataSourceRepository(BaseRepository[DataSource]):
         )
         result = await self.session.execute(stmt)
         return result.scalar() or 0
+
+    async def count_by_workspace(self, workspace_id: str) -> int:
+        stmt = select(func.count(DataSource.id)).where(  # pylint: disable=not-callable
+            DataSource.workspace_id == workspace_id
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar() or 0

@@ -189,12 +189,16 @@ class TransactionRepository(BaseRepository[Transaction]):
         workspace_id: str,
         start_date: Optional[datetime] = None,
         end_date: Optional[datetime] = None,
+        absolute: bool = False,
     ) -> list[tuple[str, Decimal]]:
         """Returns (supplier_id, total_reporting_amount) rows for classified suppliers."""
+        amount_col = (
+            func.abs(Transaction.reporting_amount) if absolute else Transaction.reporting_amount
+        )
         stmt = (
             select(
                 Transaction.normalized_supplier_id,
-                func.coalesce(func.sum(Transaction.reporting_amount), 0).label("amount"),
+                func.coalesce(func.sum(amount_col), 0).label("amount"),
             )
             .where(
                 Transaction.workspace_id == workspace_id,
@@ -264,6 +268,54 @@ class TransactionRepository(BaseRepository[Transaction]):
         result = await self.session.execute(stmt)
         return {row.bucket: row.amount for row in result.all()}
 
+    async def sum_by_addressability_bucket_detailed(
+        self,
+        workspace_id: str,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+    ) -> dict[str, Decimal]:
+        """
+        Returns {bucket: total_reporting_amount} where bucket is one of
+        "ADDRESSABLE", "NOT_ADDRESSABLE", "UNREVIEWED", or "UNMAPPED".
+        Unlike `sum_by_addressability_bucket`, "UNREVIEWED" (a transaction
+        with a category that simply hasn't been reviewed yet) is kept
+        separate from "UNMAPPED" (a transaction with no category at all) -
+        the Spend Analysis Overview page shows these as distinct buckets.
+        """
+        bucket_expr = case(
+            (Category.addressability_status == "ADDRESSABLE", "ADDRESSABLE"),
+            (Category.addressability_status == "NOT_ADDRESSABLE", "NOT_ADDRESSABLE"),
+            (Category.addressability_status == "UNREVIEWED", "UNREVIEWED"),
+            else_="UNMAPPED",
+        )
+        stmt = (
+            select(
+                bucket_expr.label("bucket"),
+                func.coalesce(func.sum(Transaction.reporting_amount), 0).label("amount"),
+            )
+            .outerjoin(Category, Transaction.category_id == Category.id)
+            .where(Transaction.workspace_id == workspace_id)
+            .group_by(bucket_expr)
+        )
+        stmt = self._canonical_only(stmt)
+        stmt = self._apply_date_range(stmt, start_date, end_date)
+        result = await self.session.execute(stmt)
+        return {row.bucket: row.amount for row in result.all()}
+
+    async def distinct_business_unit_ids(self, workspace_id: str) -> list[str]:
+        stmt = (
+            select(Transaction.business_unit_id)
+            .where(
+                Transaction.workspace_id == workspace_id,
+                Transaction.business_unit_id.isnot(None),
+            )
+            .distinct()
+            .order_by(Transaction.business_unit_id)
+        )
+        stmt = self._canonical_only(stmt)
+        result = await self.session.execute(stmt)
+        return [row[0] for row in result.all()]
+
     async def sum_by_category_for_suppliers(
         self,
         workspace_id: str,
@@ -290,3 +342,239 @@ class TransactionRepository(BaseRepository[Transaction]):
         stmt = self._apply_date_range(stmt, start_date, end_date)
         result = await self.session.execute(stmt)
         return [(row.id, row.name, row.amount) for row in result.all()]
+
+    # -----------------------------------------------------------------
+    # SPEND-004 (By Category), SPEND-005 (By Supplier), SPEND-006 (By
+    # Organization): per-entity aggregates + the distinct-pair queries
+    # used to build "N categories" / "N business units" style counts
+    # without double-counting when an entity appears in more than one row.
+    # -----------------------------------------------------------------
+
+    async def category_aggregates(
+        self,
+        workspace_id: str,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+    ) -> list[tuple[str, Decimal, int]]:
+        """Returns (category_id, total_reporting_amount, transaction_count) for categories with direct spend in range."""
+        stmt = (
+            select(
+                Transaction.category_id,
+                func.coalesce(func.sum(Transaction.reporting_amount), 0).label("amount"),
+                func.count(Transaction.id).label("txn_count"),  # pylint: disable=not-callable
+            )
+            .where(
+                Transaction.workspace_id == workspace_id,
+                Transaction.category_id.isnot(None),
+            )
+            .group_by(Transaction.category_id)
+        )
+        stmt = self._canonical_only(stmt)
+        stmt = self._apply_date_range(stmt, start_date, end_date)
+        result = await self.session.execute(stmt)
+        return [(row.category_id, row.amount, row.txn_count) for row in result.all()]
+
+    async def category_supplier_pairs(
+        self,
+        workspace_id: str,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+    ) -> list[tuple[str, str]]:
+        """Returns distinct (category_id, supplier_id) pairs, for accurate supplier-count rollups."""
+        stmt = (
+            select(Transaction.category_id, Transaction.normalized_supplier_id)
+            .where(
+                Transaction.workspace_id == workspace_id,
+                Transaction.category_id.isnot(None),
+                Transaction.normalized_supplier_id.isnot(None),
+            )
+            .distinct()
+        )
+        stmt = self._canonical_only(stmt)
+        stmt = self._apply_date_range(stmt, start_date, end_date)
+        result = await self.session.execute(stmt)
+        return [(row[0], row[1]) for row in result.all()]
+
+    async def supplier_aggregates(
+        self,
+        workspace_id: str,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+    ) -> list[tuple[str, Decimal, int]]:
+        """Returns (supplier_id, total_reporting_amount, transaction_count) rows, per raw (pre-merge) supplier id."""
+        stmt = (
+            select(
+                Transaction.normalized_supplier_id,
+                func.coalesce(func.sum(Transaction.reporting_amount), 0).label("amount"),
+                func.count(Transaction.id).label("txn_count"),  # pylint: disable=not-callable
+            )
+            .where(
+                Transaction.workspace_id == workspace_id,
+                Transaction.normalized_supplier_id.isnot(None),
+            )
+            .group_by(Transaction.normalized_supplier_id)
+        )
+        stmt = self._canonical_only(stmt)
+        stmt = self._apply_date_range(stmt, start_date, end_date)
+        result = await self.session.execute(stmt)
+        return [(row.normalized_supplier_id, row.amount, row.txn_count) for row in result.all()]
+
+    async def supplier_category_pairs(
+        self,
+        workspace_id: str,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+    ) -> list[tuple[str, str]]:
+        """Returns distinct (supplier_id, category_name) pairs."""
+        stmt = (
+            select(Transaction.normalized_supplier_id, Category.name)
+            .join(Category, Transaction.category_id == Category.id)
+            .where(
+                Transaction.workspace_id == workspace_id,
+                Transaction.normalized_supplier_id.isnot(None),
+            )
+            .distinct()
+        )
+        stmt = self._canonical_only(stmt)
+        stmt = self._apply_date_range(stmt, start_date, end_date)
+        result = await self.session.execute(stmt)
+        return [(row[0], row[1]) for row in result.all()]
+
+    async def supplier_business_unit_pairs(
+        self,
+        workspace_id: str,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+    ) -> list[tuple[str, str]]:
+        """Returns distinct (supplier_id, business_unit_id) pairs."""
+        stmt = (
+            select(Transaction.normalized_supplier_id, Transaction.business_unit_id)
+            .where(
+                Transaction.workspace_id == workspace_id,
+                Transaction.normalized_supplier_id.isnot(None),
+                Transaction.business_unit_id.isnot(None),
+            )
+            .distinct()
+        )
+        stmt = self._canonical_only(stmt)
+        stmt = self._apply_date_range(stmt, start_date, end_date)
+        result = await self.session.execute(stmt)
+        return [(row[0], row[1]) for row in result.all()]
+
+    async def business_unit_aggregates(
+        self,
+        workspace_id: str,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+    ) -> list[tuple[str, Decimal, int]]:
+        """Returns (business_unit_id, total_reporting_amount, transaction_count) rows."""
+        stmt = (
+            select(
+                Transaction.business_unit_id,
+                func.coalesce(func.sum(Transaction.reporting_amount), 0).label("amount"),
+                func.count(Transaction.id).label("txn_count"),  # pylint: disable=not-callable
+            )
+            .where(
+                Transaction.workspace_id == workspace_id,
+                Transaction.business_unit_id.isnot(None),
+            )
+            .group_by(Transaction.business_unit_id)
+        )
+        stmt = self._canonical_only(stmt)
+        stmt = self._apply_date_range(stmt, start_date, end_date)
+        result = await self.session.execute(stmt)
+        return [(row.business_unit_id, row.amount, row.txn_count) for row in result.all()]
+
+    async def business_unit_supplier_pairs(
+        self,
+        workspace_id: str,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+    ) -> list[tuple[str, str]]:
+        """Returns distinct (business_unit_id, supplier_id) pairs."""
+        stmt = (
+            select(Transaction.business_unit_id, Transaction.normalized_supplier_id)
+            .where(
+                Transaction.workspace_id == workspace_id,
+                Transaction.business_unit_id.isnot(None),
+                Transaction.normalized_supplier_id.isnot(None),
+            )
+            .distinct()
+        )
+        stmt = self._canonical_only(stmt)
+        stmt = self._apply_date_range(stmt, start_date, end_date)
+        result = await self.session.execute(stmt)
+        return [(row[0], row[1]) for row in result.all()]
+
+    async def business_unit_category_pairs(
+        self,
+        workspace_id: str,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+    ) -> list[tuple[str, str]]:
+        """Returns distinct (business_unit_id, category_id) pairs."""
+        stmt = (
+            select(Transaction.business_unit_id, Transaction.category_id)
+            .where(
+                Transaction.workspace_id == workspace_id,
+                Transaction.business_unit_id.isnot(None),
+                Transaction.category_id.isnot(None),
+            )
+            .distinct()
+        )
+        stmt = self._canonical_only(stmt)
+        stmt = self._apply_date_range(stmt, start_date, end_date)
+        result = await self.session.execute(stmt)
+        return [(row[0], row[1]) for row in result.all()]
+
+    async def sum_addressable_by_business_unit(
+        self,
+        workspace_id: str,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+    ) -> dict[str, Decimal]:
+        """Returns {business_unit_id: addressable_amount} for transactions in ADDRESSABLE categories."""
+        stmt = (
+            select(
+                Transaction.business_unit_id,
+                func.coalesce(func.sum(Transaction.reporting_amount), 0).label("amount"),
+            )
+            .join(Category, Transaction.category_id == Category.id)
+            .where(
+                Transaction.workspace_id == workspace_id,
+                Transaction.business_unit_id.isnot(None),
+                Category.addressability_status == "ADDRESSABLE",
+            )
+            .group_by(Transaction.business_unit_id)
+        )
+        stmt = self._canonical_only(stmt)
+        stmt = self._apply_date_range(stmt, start_date, end_date)
+        result = await self.session.execute(stmt)
+        return {row.business_unit_id: row.amount for row in result.all()}
+
+    async def sum_by_business_unit_for_suppliers(
+        self,
+        workspace_id: str,
+        supplier_ids: set[str],
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+    ) -> dict[str, Decimal]:
+        """Returns {business_unit_id: total_reporting_amount}, restricted to the given suppliers."""
+        if not supplier_ids:
+            return {}
+        stmt = (
+            select(
+                Transaction.business_unit_id,
+                func.coalesce(func.sum(Transaction.reporting_amount), 0).label("amount"),
+            )
+            .where(
+                Transaction.workspace_id == workspace_id,
+                Transaction.business_unit_id.isnot(None),
+                Transaction.normalized_supplier_id.in_(supplier_ids),
+            )
+            .group_by(Transaction.business_unit_id)
+        )
+        stmt = self._canonical_only(stmt)
+        stmt = self._apply_date_range(stmt, start_date, end_date)
+        result = await self.session.execute(stmt)
+        return {row.business_unit_id: row.amount for row in result.all()}

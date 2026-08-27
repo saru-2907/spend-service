@@ -1,3 +1,5 @@
+from typing import List
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Supplier
@@ -14,3 +16,12 @@ class SupplierRepository(BaseRepository[Supplier]):
         )
         result = await self.session.execute(stmt)
         return result.scalar() or 0
+
+    async def find_all_by_workspace(self, workspace_id: str) -> List[Supplier]:
+        stmt = (
+            select(Supplier)
+            .where(Supplier.workspace_id == workspace_id)
+            .order_by(Supplier.display_name)
+        )
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())

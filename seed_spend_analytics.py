@@ -12,7 +12,8 @@ defined in the spend_analytics_db schema:
 """
 
 import asyncio
-import sys  
+import random
+import sys
 import uuid
 from datetime import datetime, timezone
 from collections import defaultdict
@@ -43,6 +44,19 @@ from app.models import (
 
 # Fixed org id — sourced from the auth-service-v1 DB (Organization "Orion Precision")
 ORGANIZATION_ID = "6edf4a6a-81ac-4f9c-9210-15a0f960c218"
+
+# No BusinessUnit reference table exists yet — Book_4.xlsx has no business
+# unit column either, so each transaction gets one randomly assigned from
+# this fixed list (matching the By Organization tab's mockup) purely to
+# exercise business-unit-scoped features (filters, By Organization tab).
+BUSINESS_UNITS = [
+    ("BU-CORP", "Corporate"),
+    ("BU-TECH", "Technology"),
+    ("BU-OPS", "Operations"),
+    ("BU-MFG", "Manufacturing"),
+    ("BU-MKT", "Marketing"),
+    ("BU-FIN", "Finance"),
+]
 
 
 def load_rows(xlsx_path: str) -> list[dict]:
@@ -184,6 +198,7 @@ async def main():
     for r in rows:
         tx_id = str(uuid.uuid4())
         sid = r["Source System ID"]
+        business_unit_id, business_name = random.choice(BUSINESS_UNITS)
         transactions_data.append({
             "id": tx_id,
             "workspace_id": ORGANIZATION_ID,
@@ -200,7 +215,8 @@ async def main():
             "native_currency": r["Native Currency"],
             "reporting_amount": r["Reporting Amount USD"],
             "reporting_currency": r["Reporting Currency"],
-            "business_unit_id": None,
+            "business_unit_id": business_unit_id,
+            "business_name": business_name,
             "invoice_number": None,
             "po_number": r["Purchase Order ID"],
             "classification_origin": (r["Classification Origin"] or "").upper().replace("-", "_"),

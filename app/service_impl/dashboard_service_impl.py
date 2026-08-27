@@ -12,6 +12,7 @@ from app.repositories.supplier_merge_suggestion_repository import (
 )
 from app.repositories.supplier_repository import SupplierRepository
 from app.repositories.transaction_repository import TransactionRepository
+from app.service_impl.tail_policy import resolve_tail_supplier_ids
 from app.schemas.dashboard import (
     AddressabilityBucket,
     AddressabilityResponse,
@@ -44,20 +45,6 @@ SOURCE_ERROR_STATUS = "ERROR"
 SUPPLIER_PENDING_REVIEW_STATUS = "PENDING_REVIEW"
 MERGE_SUGGESTION_PENDING_STATUS = "PENDING"
 SPEND_SIGNAL_OPEN_STATUS = "OPEN"
-
-# Classic 80/20 (Pareto) split used to derive "tail spend": the smallest
-# suppliers whose combined spend falls outside this head-coverage threshold
-# are counted as the long tail.
-TAIL_HEAD_COVERAGE_PCT = Decimal("0.80")
-
-# DASH-004: Tail supplier membership must be evaluated using a fixed
-# "configured evaluation window", independent of whatever range the
-# dashboard is currently displaying - otherwise switching the dashboard's
-# date filter would redefine which suppliers count as Tail, which the
-# story explicitly forbids. No policy value has been provided yet, so this
-# defaults to trailing-12-months; confirm with product if a different
-# window/threshold should apply.
-TAIL_EVALUATION_RANGE_KEY = "trailing_12_months"
 
 # "Top N suppliers = X% of spend" headline shown on the Supplier
 # Concentration widget.
@@ -131,47 +118,6 @@ class DashboardServiceImpl(DashboardService):
         prior_start = prior_end - period_length
         return prior_start, prior_end
 
-    @staticmethod
-    def _split_tail_suppliers(
-        supplier_totals: list[tuple[str, Decimal]],
-    ) -> set[str]:
-        """
-        Classic 80/20 (Pareto) tail-spend split: suppliers are ranked by
-        spend (over the fixed evaluation window - see
-        `_resolve_tail_supplier_ids`), largest first. The smallest suppliers
-        whose combined spend falls outside the configured head-coverage
-        threshold are the "tail". Returns the tail supplier ids only; how
-        much they spent in any particular display period is a separate
-        question, answered against whatever range the caller is showing.
-        """
-        total = sum((amount for _, amount in supplier_totals), Decimal("0"))
-        if total <= 0:
-            return set()
-
-        ranked = sorted(supplier_totals, key=lambda row: row[1], reverse=True)
-        head_cutoff = total * TAIL_HEAD_COVERAGE_PCT
-
-        running_total = Decimal("0")
-        tail_ids: set[str] = set()
-        for supplier_id, amount in ranked:
-            if running_total < head_cutoff:
-                running_total += amount
-            else:
-                tail_ids.add(supplier_id)
-        return tail_ids
-
-    async def _resolve_tail_supplier_ids(self, workspace_id: str) -> set[str]:
-        """
-        DASH-004: Tail supplier membership evaluated over a fixed window,
-        independent of the dashboard's currently selected date range - see
-        TAIL_EVALUATION_RANGE_KEY above.
-        """
-        eval_start, eval_end = self._resolve_date_range(TAIL_EVALUATION_RANGE_KEY)
-        supplier_totals = await self.transaction_repo.sum_by_supplier(
-            workspace_id, eval_start, eval_end
-        )
-        return self._split_tail_suppliers(supplier_totals)
-
     async def get_overview(
         self, workspace_id: str, range_key: Optional[str]
     ) -> DashboardOverviewResponse:
@@ -197,9 +143,12 @@ class DashboardServiceImpl(DashboardService):
             workspace_id, start_date, end_date, absolute=True
         )
 
-        # DASH-004: tail membership is fixed (see _resolve_tail_supplier_ids);
-        # only the spend total below is scoped to the currently selected range.
-        tail_supplier_ids = await self._resolve_tail_supplier_ids(workspace_id)
+        # DASH-004 / SPEND-009: tail membership is fixed (see
+        # app.service_impl.tail_policy); only the spend total below is
+        # scoped to the currently selected range.
+        tail_supplier_ids = await resolve_tail_supplier_ids(
+            self.transaction_repo, self.supplier_repo, workspace_id
+        )
         tail_supplier_count = len(tail_supplier_ids)
         tail_spend = await self.transaction_repo.sum_reporting_amount_for_suppliers(
             workspace_id, tail_supplier_ids, start_date, end_date
@@ -429,9 +378,12 @@ class DashboardServiceImpl(DashboardService):
     ) -> TailSpendDriversResponse:
         start_date, end_date = self._resolve_date_range(range_key)
 
-        # DASH-004: tail membership is fixed (see _resolve_tail_supplier_ids);
-        # only the category breakdown below is scoped to the selected range.
-        tail_supplier_ids = await self._resolve_tail_supplier_ids(workspace_id)
+        # DASH-004 / SPEND-009: tail membership is fixed (see
+        # app.service_impl.tail_policy); only the category breakdown below
+        # is scoped to the selected range.
+        tail_supplier_ids = await resolve_tail_supplier_ids(
+            self.transaction_repo, self.supplier_repo, workspace_id
+        )
         tail_supplier_count = len(tail_supplier_ids)
 
         if not tail_supplier_ids:

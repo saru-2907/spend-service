@@ -26,6 +26,7 @@ class Transaction(Base):
     reporting_amount = Column(Numeric(20, 4), nullable=True)
     reporting_currency = Column(String, nullable=True)
     business_unit_id = Column(String, nullable=True)
+    business_name = Column(String, nullable=True)
     invoice_number = Column(String, nullable=True)
     po_number = Column(String, nullable=True)
     classification_origin = Column(String, nullable=True)

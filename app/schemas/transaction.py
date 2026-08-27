@@ -19,6 +19,7 @@ class TransactionBase(BaseSchema):
     reporting_amount: Optional[Decimal] = None
     reporting_currency: Optional[str] = None
     business_unit_id: Optional[str] = None
+    business_name: Optional[str] = None
     invoice_number: Optional[str] = None
     po_number: Optional[str] = None
     classification_origin: Optional[str] = None
